@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Files</title>
+<style>body { margin: 16px; font-family: sans-serif; } p { margin: 12px 0; }</style>
+</head>
+<body>
+<h1>Files</h1>
+<p><input type="file" id="file"></p>
+<p id="chosen">nothing chosen</p>
+<p><a href="/download">Download config</a></p>
+<p><textarea id="notes" rows="3" cols="40"></textarea></p>
+<script>
+  document.getElementById("file").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    document.getElementById("chosen").textContent = file ? "chosen " + file.name + " containing " + (await file.text()).trim() : "nothing chosen";
+  });
+</script>
+</body>
+</html>

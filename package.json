@@ -1,0 +1,30 @@
+{
+  "name": "webterm",
+  "version": "0.1.0",
+  "description": "Render any web page in a terminal by driving headless Chromium",
+  "type": "module",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/prashanshan6/webterm.git"
+  },
+  "bin": {
+    "webterm": "src/cli.ts"
+  },
+  "scripts": {
+    "start": "bun src/cli.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "bundle": "bun scripts/bundle.ts linux-x64",
+    "build:linux": "bun build --compile --minify --target=bun-linux-x64 src/cli.ts --outfile dist/webterm-linux-x64",
+    "build:linux-arm64": "bun build --compile --minify --target=bun-linux-arm64 src/cli.ts --outfile dist/webterm-linux-arm64",
+    "build:mac": "bun build --compile --minify --target=bun-darwin-arm64 src/cli.ts --outfile dist/webterm-darwin-arm64",
+    "build:windows": "bun build --compile --minify --target=bun-windows-x64 src/cli.ts --outfile dist/webterm-windows-x64.exe"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "react": "18",
+    "react-dom": "18",
+    "typescript": "^5.6.0"
+  }
+}

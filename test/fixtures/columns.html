@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Columns</title>
+<style>
+  body { margin: 16px; }
+  .row { display: flex; gap: 32px; }
+  .col { width: 200px; }
+  p, pre { margin: 0 0 16px 0; }
+  .token { word-break: break-all; }
+  .panel { background: #eef; padding: 16px; }
+</style>
+</head>
+<body>
+<h1>Columns page</h1>
+<div class="row">
+  <div class="col" id="left">
+    <p>Alpha beta gamma delta epsilon zeta eta theta iota kappa.</p>
+    <p>Second paragraph here.</p>
+  </div>
+  <div class="col" id="right">
+    <p>Right one right two right three right four right five right six.</p>
+    <p class="token">tok_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ</p>
+    <pre>line one
+line two</pre>
+    <div class="panel">Padded panel</div>
+  </div>
+</div>
+<table><tr><td>Name</td><td style="padding-left: 48px">prod-east</td></tr></table>
+</body>
+</html>

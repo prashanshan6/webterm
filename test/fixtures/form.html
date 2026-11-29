@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cluster settings</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; font-size: 14px; color: #1f2933; background: #f4f6f8; }
+  header { background: #1f3a5f; color: #fff; padding: 12px 24px; display: flex; gap: 24px; align-items: center; }
+  header a { color: #cfe3ff; text-decoration: none; }
+  main { max-width: 720px; margin: 24px auto; background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: 24px; }
+  h1 { margin: 0 0 16px; }
+  .row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .row > label:first-child { width: 120px; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    border: 1px solid #8c959f; border-radius: 4px; padding: 6px 8px; width: 260px; background: #fff; color: #1f2933;
+  }
+  button, input[type=submit] { background: #1f6feb; color: #fff; border: 0; border-radius: 4px; padding: 8px 16px; }
+  button.secondary { background: #e7ebef; color: #1f2933; }
+  table { border-collapse: collapse; margin-top: 16px; width: 100%; }
+  th, td { border: 1px solid #d0d7de; padding: 6px 10px; text-align: left; }
+  th { background: #eef2f6; }
+  .ok { color: #1a7f37; } .bad { color: #cf222e; }
+  #result { margin-top: 12px; color: #1a7f37; }
+  .modal { display: none; position: fixed; left: 160px; top: 96px; width: 320px; background: #fff; border: 2px solid #1f3a5f; padding: 16px; }
+  .modal.open { display: block; }
+</style>
+</head>
+<body>
+<header><strong>Acme Console</strong> <a href="/nodes">Nodes</a> <a href="/settings">Settings</a> <a href="/logs" target="_blank">Logs</a></header>
+<main>
+  <h1>Cluster settings</h1>
+  <form id="settings" method="post" action="/api/settings">
+    <div class="row"><label for="name">Cluster name</label><input id="name" name="name" type="text" value="prod-east"></div>
+    <div class="row"><label for="endpoint">Endpoint</label><input id="endpoint" name="endpoint" type="text" placeholder="https://host:6443"></div>
+    <div class="row"><label for="token">API token</label><input id="token" name="token" type="password" value="s3cret"></div>
+    <div class="row"><label for="replicas">Replicas</label><input id="replicas" name="replicas" type="number" value="3"></div>
+    <div class="row"><label for="mode">Mode</label>
+      <select id="mode" name="mode"><option value="standalone">Standalone</option><option value="ha" selected>High availability</option><option value="edge">Edge</option></select></div>
+    <div class="row"><label>Options</label>
+      <label><input type="checkbox" name="tls" checked> TLS</label>
+      <label><input type="checkbox" name="audit"> Audit log</label>
+      <label><input type="radio" name="tier" value="a" checked> Tier A</label>
+      <label><input type="radio" name="tier" value="b"> Tier B</label></div>
+    <div class="row"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="3">Maintenance window is Sunday 02:00 UTC.</textarea></div>
+    <div class="row"><label></label><input type="submit" value="Save settings"> <button type="button" class="secondary" id="open">Advanced</button></div>
+  </form>
+  <div id="result"></div>
+  <table>
+    <tr><th>Node</th><th>Role</th><th>Status</th></tr>
+    <tr><td>node-01</td><td>control-plane</td><td class="ok">Ready</td></tr>
+    <tr><td>node-02</td><td>worker</td><td class="bad">NotReady</td></tr>
+  </table>
+</main>
+<div class="modal" id="modal"><strong>Advanced</strong><p>Changes here need a restart.</p><button type="button" id="close">Close</button></div>
+<script>
+  document.getElementById("open").onclick = () => document.getElementById("modal").classList.add("open");
+  document.getElementById("close").onclick = () => document.getElementById("modal").classList.remove("open");
+  document.getElementById("settings").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const body = Object.fromEntries(new FormData(event.target));
+    const response = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    document.getElementById("result").textContent = response.ok ? "Saved " + body.name : "Failed";
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Widgets</title>
+<style>
+  body { margin: 16px; font-family: Georgia, serif; }
+  .modern { color: oklch(0.55 0.2 260); }
+  .clip { width: 120px; height: 20px; overflow: hidden; white-space: nowrap; }
+  .gone { visibility: hidden; }
+  .faded { opacity: 0; }
+  .tall { height: 1600px; }
+</style>
+</head>
+<body>
+<h1>Widgets</h1>
+<p class="modern">Modern colour text</p>
+<div class="clip">visible-part and-this-part-is-clipped-away</div>
+<div class="gone">invisible words</div>
+<div class="faded">transparent words</div>
+<button id="ask">Ask</button> <button id="tell">Tell</button> <button id="name">Name</button>
+<p id="answer">no answer yet</p>
+<x-card></x-card>
+<iframe srcdoc="<p style='margin:8px'>inside the frame</p>" width="240" height="48" style="border:1px solid #888"></iframe>
+<p>CJK: 日本語 ok</p>
+<div class="tall"></div>
+<p id="bottom">the very bottom</p>
+<script>
+  document.getElementById("ask").onclick = () => { document.getElementById("answer").textContent = confirm("Apply the change?") ? "confirmed" : "declined"; };
+  document.getElementById("tell").onclick = () => { alert("Heads up"); document.getElementById("answer").textContent = "alerted"; };
+  document.getElementById("name").onclick = () => { document.getElementById("answer").textContent = "hello " + prompt("Your name?", "nobody"); };
+  customElements.define("x-card", class extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = "<style>p{font-family:Verdana;margin:4px 0}</style><p>shadow component text</p>";
+    }
+  });
+</script>
+</body>
+</html>
