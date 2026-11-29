@@ -8,6 +8,11 @@ on a machine where you only have a shell.
 webterm http://localhost:8080
 ```
 
+[![webterm in Windows Terminal: a Google search, Wikipedia, and copying text in Select mode](docs/demo.gif)](docs/demo.mp4)
+
+The recording above is webterm running in Windows Terminal; click it for the
+[video](docs/demo.mp4).
+
 Page text is drawn as real terminal characters, so it is as sharp as anything
 else in your terminal. Backgrounds, images and icons are shown at full
 resolution in terminals with an image protocol, and with block characters
