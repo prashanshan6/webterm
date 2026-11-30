@@ -53,7 +53,12 @@ jobs:
           (sleep 12; printf '\021') | timeout 90 script -qfec \
             "docker run --rm -it --network host webterm:ci --cols 100 --rows 30 http://127.0.0.1:8731/form.html" \
             session.txt >/dev/null || true
-          grep -aq "Cluster settings" session.txt
+          # Colour codes separate the words on screen, so look for one word.
+          if ! grep -aq "Cluster" session.txt; then
+            echo "The page did not appear. What the terminal received, without escape sequences:"
+            sed 's/\x1b\[[0-9;?<>=]*[A-Za-z]//g' session.txt | tr -c '[:print:]\n' ' ' | tail -c 3000
+            exit 1
+          fi
 
       - name: Publish
         if: startsWith(github.ref, 'refs/tags/v')
