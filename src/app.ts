@@ -347,7 +347,7 @@ export class App {
           if (frame.grid.cols === this.cols && frame.grid.rows === this.pageRows) this.frame = frame;
         } catch (error) {
           // Captures interrupted by a navigation fail; try again shortly.
-          if (process.env.WEBTERM_DEBUG) process.stderr.write(`frame failed: ${(error as Error).message}\n`);
+          if (process.env.WEBTERM_DEBUG) process.stderr.write(plainText(`frame failed: ${(error as Error).message}\n`));
           if (!this.closed && !this.browser.cdp.isClosed) setTimeout(() => this.requestFrame(), 100);
         }
       }
