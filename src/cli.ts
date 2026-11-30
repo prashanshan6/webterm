@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchChrome } from "./chrome.ts";
-import { renderLines, type ColorMode } from "./grid.ts";
+import { plainText, renderLines, type ColorMode } from "./grid.ts";
 import { Session } from "./session.ts";
 
 const VERSION = "0.1.0";
@@ -30,7 +30,14 @@ Options:
                      when it has one, for sharp images, and block characters
                      otherwise. off always uses block characters
   --wait <ms>        With --dump: extra time to let the page settle
-  --insecure         Accept invalid or self-signed TLS certificates
+  --insecure         Accept invalid or self-signed TLS certificates, on every
+                     site visited in the session
+  --downloads <dir>  Where downloads are saved (default: webterm-downloads in
+                     the current directory)
+  --no-sandbox       Run the browser without its sandbox. Needed in most
+                     containers; a page that breaks out of the browser then
+                     has this user's access. Always on when run as root.
+                     WEBTERM_NO_SANDBOX=1 does the same
   --browser <path>   Chromium, Chrome, Edge or chrome-headless-shell binary
   --profile <dir>    Browser profile directory (logins persist here)
   --temp-profile     Use a throwaway profile
@@ -62,6 +69,8 @@ export interface CliOptions {
   graphics: "auto" | "kitty" | "iterm" | "sixel" | "off";
   waitMs: number;
   insecure: boolean;
+  downloads?: string;
+  noSandbox: boolean;
   browserPath?: string;
   profileDir?: string;
   tempProfile: boolean;
@@ -81,6 +90,7 @@ export function parseArgs(argv: string[]): CliOptions {
     graphics: "auto",
     waitMs: 0,
     insecure: false,
+    noSandbox: process.env.WEBTERM_NO_SANDBOX === "1",
     tempProfile: false,
     installBrowser: false,
     doctor: false,
@@ -119,6 +129,8 @@ export function parseArgs(argv: string[]): CliOptions {
         break;
       }
       case "--insecure": options.insecure = true; break;
+      case "--downloads": options.downloads = value(arg, i++); break;
+      case "--no-sandbox": options.noSandbox = true; break;
       case "--browser": options.browserPath = value(arg, i++); break;
       case "--profile": options.profileDir = value(arg, i++); break;
       case "--temp-profile": options.tempProfile = true; break;
@@ -151,7 +163,7 @@ async function main(): Promise<number> {
   try {
     options = parseArgs(process.argv.slice(2));
   } catch (error) {
-    process.stderr.write(`webterm: ${(error as Error).message}\nTry webterm --help\n`);
+    process.stderr.write(`webterm: ${plainText((error as Error).message)}\nTry webterm --help\n`);
     return 2;
   }
   if (options.help) {
@@ -199,6 +211,7 @@ async function main(): Promise<number> {
       width: cols * options.cellW,
       height: rows * options.cellW * 2,
       insecure: options.insecure,
+      noSandbox: options.noSandbox,
     });
     try {
       const session = await Session.create(browser, { cols, rows, cellW: options.cellW });
@@ -212,7 +225,7 @@ async function main(): Promise<number> {
             `family:getComputedStyle(document.body).fontFamily,` +
             `width:(()=>{const s=document.createElement("span");s.textContent="abcdefghij";document.body.appendChild(s);const w=s.getBoundingClientRect().width;s.remove();return w})()})`,
         );
-        process.stderr.write(`debug: ${fonts}\n${browser.stderrTail()}\n`);
+        process.stderr.write(plainText(`debug: ${fonts}\n${browser.stderrTail()}\n`));
       }
       const mode: ColorMode = options.plain ? "none" : options.color ?? "truecolor";
       process.stdout.write((mode === "none" ? frame.grid.toText() : renderLines(frame.grid, mode)) + "\n");
@@ -238,7 +251,7 @@ if (import.meta.main) {
   main().finally(() => clearInterval(keepAlive)).then(
     (code) => process.exit(code),
     (error) => {
-      process.stderr.write(`webterm: ${(error as Error).message}\n`);
+      process.stderr.write(`webterm: ${plainText((error as Error).message)}\n`);
       process.exit(1);
     },
   );

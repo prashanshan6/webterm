@@ -155,7 +155,8 @@ and "Loading". The caret is drawn as a solid block.
 Page dialogs appear in the status bar: `alert` waits for Enter, `confirm` for
 `y` or `n`, and `prompt` asks for text there. Activating a file input asks for
 a path, relative to the directory webterm was started in. Downloads are saved
-to that directory.
+in `webterm-downloads` under that directory (`--downloads <dir>` changes
+where); a download never replaces a file that is already there.
 
 ## Options
 
@@ -167,10 +168,15 @@ to that directory.
                    fit more of a page on screen
 --color <mode>     truecolor, 256, 16 or none (default: detect)
 --graphics <mode>  auto, kitty, iterm, sixel or off (default auto)
---insecure         Accept invalid or self-signed TLS certificates
+--insecure         Accept invalid or self-signed TLS certificates, on every
+                   site visited in the session
+--downloads <dir>  Where downloads are saved (default: webterm-downloads)
+--no-sandbox       Run the browser without its sandbox (see Security)
 --browser <path>   Browser binary to use
 --profile <dir>    Browser profile directory
 --temp-profile     Use a throwaway profile
+--log <file>       Write a diagnostic log of input and actions; typed
+                   characters and URL query strings are not recorded
 --install-browser  Download chrome-headless-shell for this machine
 --doctor           Check that the browser and its libraries are usable here
 ```
@@ -195,6 +201,39 @@ link.
 With Sixel and iTerm2 images, each character is an opaque cell over the
 picture, so a border that passes directly behind a label is interrupted
 there.
+
+## Security
+
+webterm shows you pages you do not control, in a terminal, which acts on
+control sequences in what it is sent. What it does about that:
+
+- **Nothing a page says reaches the terminal as a control sequence.** Page
+  text, titles, dialog messages, the default answer of a `prompt`, menu
+  entries and download names are stripped of control characters (and of
+  text-direction overrides) before they are drawn. The log and error
+  messages are treated the same way.
+- **A page cannot write among your files.** A page can start a download on
+  its own, under any name. Downloads go to their own directory, under a
+  cleaned name (no path, not hidden), and never replace an existing file.
+- **The clipboard is only written when you copy.** Pages cannot read it.
+- **The browser is controlled over a private pipe**, not a network port.
+  Setting `WEBTERM_WEBSOCKET` switches to a local debugging port, which any
+  user on the machine can connect to; it is for debugging only.
+- **The profile directory is readable only by you.** It holds sign-in
+  cookies. Use `--temp-profile` on a shared account.
+
+What remains yours to decide:
+
+- **The sandbox.** As root, and with `--no-sandbox` (which most containers
+  need), Chromium runs without its sandbox: a page that exploits a browser
+  bug then has that user's access to the machine. Run as an unprivileged
+  user where you can, and keep `--no-sandbox` for containers and sites you
+  trust.
+- **The browser's age.** The bundle contains the Chromium that was current
+  when it was built and does not update itself. Rebuild the bundle (or pull
+  a new image) regularly; `webterm --doctor` prints the version in use.
+- **`--insecure`** turns off certificate checking for every site in the
+  session, not only the one you meant it for.
 
 ## Known limits
 

@@ -14,7 +14,21 @@ import { InputParser } from "../src/input.ts";
 import { Session } from "../src/session.ts";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
-const NODE_MODULES = join(import.meta.dir, "..", "node_modules");
+
+/** React and ReactDOM as one script that sets them as globals, built once. */
+let reactBundle: Promise<string> | undefined;
+function buildReact(): Promise<string> {
+  return (reactBundle ??= (async () => {
+    const result = await Bun.build({
+      entrypoints: [join(FIXTURES, "react-entry.js")],
+      target: "browser",
+      minify: true,
+      define: { "process.env.NODE_ENV": '"production"' },
+    });
+    if (!result.success) throw new Error(`cannot bundle React for the test page: ${result.logs.join("\n")}`);
+    return await result.outputs[0]!.text();
+  })());
+}
 
 export interface FixtureServer {
   url: string;
@@ -36,15 +50,25 @@ export async function startServer(): Promise<FixtureServer> {
       });
       return;
     }
-    if (path === "/vendor/react.js" || path === "/vendor/react-dom.js") {
-      const name = path === "/vendor/react.js" ? "react/umd/react.production.min.js" : "react-dom/umd/react-dom.production.min.js";
-      response.writeHead(200, { "content-type": "text/javascript" }).end(readFileSync(join(NODE_MODULES, name)));
+    if (path === "/vendor/react.js") {
+      buildReact().then(
+        (script) => response.writeHead(200, { "content-type": "text/javascript" }).end(script),
+        (error) => response.writeHead(500, { "content-type": "text/plain" }).end(String(error)),
+      );
       return;
     }
     if (path === "/download") {
       response
         .writeHead(200, { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="cluster-config.yaml"' })
         .end("name: prod-east\n");
+      return;
+    }
+    if (path === "/download-as") {
+      // A download whose name the page chooses: /download-as?name=<percent-encoded name>
+      const name = (request.url ?? "").split("name=")[1] ?? "file";
+      response
+        .writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename*=UTF-8''${name}` })
+        .end("dropped\n");
       return;
     }
     if (path === "/slow") {

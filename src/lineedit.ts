@@ -2,6 +2,16 @@
 
 import type { KeyEvent } from "./input.ts";
 
+/**
+ * Text as it may be edited on one line: line breaks become spaces, and
+ * control characters, which have no place in a line of text and which a
+ * terminal would act on, are removed. The text can come from a page (the
+ * default answer of a prompt) or from the clipboard.
+ */
+function oneLine(text: string): string {
+  return text.replace(/[\r\n\t]+/g, " ").replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+}
+
 export class LineEditor {
   /** Characters, so that the cursor never lands inside a surrogate pair. */
   private chars: string[];
@@ -13,7 +23,7 @@ export class LineEditor {
   private untouched: boolean;
 
   constructor(initial = "") {
-    this.chars = [...initial];
+    this.chars = [...oneLine(initial)];
     this.cursor = this.chars.length;
     this.untouched = initial.length > 0;
   }
@@ -28,7 +38,7 @@ export class LineEditor {
       this.cursor = 0;
       this.untouched = false;
     }
-    const added = [...text.replace(/[\r\n]+/g, " ")];
+    const added = [...oneLine(text)];
     this.chars.splice(this.cursor, 0, ...added);
     this.cursor += added.length;
   }

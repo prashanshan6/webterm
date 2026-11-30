@@ -22,9 +22,9 @@
     "build:windows": "bun build --compile --minify --target=bun-windows-x64 src/cli.ts --outfile dist/webterm-windows-x64.exe"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "react": "18",
-    "react-dom": "18",
-    "typescript": "^5.6.0"
+    "@types/bun": "^1.4.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2"
   }
 }

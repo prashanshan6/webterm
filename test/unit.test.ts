@@ -7,7 +7,7 @@ import { selectedCells, selectionText } from "../src/select.ts";
 import { compose, dominantColor, downsample, flatColor } from "../src/compose.ts";
 import { installHint, missingLibraries } from "../src/doctor.ts";
 import { writeTar } from "../scripts/bundle.ts";
-import { ATTR_BOLD, ATTR_CONTINUATION, Grid, renderDiff, renderLines } from "../src/grid.ts";
+import { ATTR_BOLD, ATTR_CONTINUATION, Grid, plainText, renderDiff, renderLines } from "../src/grid.ts";
 import { InputParser, type InputEvent } from "../src/input.ts";
 import { platformName, readZip } from "../src/install.ts";
 import { keyAction, MODIFIER_CTRL, MODIFIER_SHIFT } from "../src/keys.ts";
@@ -658,5 +658,34 @@ describe("Select mode", () => {
     expect(selectedCells(page, { col: 0, row: 1 }, { col: 2, row: 1 })).toEqual([14, 15, 16]);
     // Either half of a wide character selects all of it.
     expect(selectionText(page, selectedCells(page, { col: 7, row: 1 }, { col: 7, row: 1 }))).toBe("日");
+  });
+});
+
+describe("text from a page cannot give the terminal orders", () => {
+  test("cells never hold control characters or direction overrides", () => {
+    const grid = new Grid(8, 1);
+    grid.write(0, 0, "a\x1b\x07\x7f\u009b\u0000b", 0, 0);
+    expect(grid.ch.slice(0, 7)).toEqual(["a", " ", " ", " ", " ", " ", "b"]);
+    // A character with marks attached keeps the harmless ones.
+    grid.set(0, 7, "é‮\x1b", 0, 0);
+    expect(grid.ch[7]).toBe("é ");
+    // The empty second half of a wide character stays empty.
+    grid.set(0, 7, "", 0, 0, ATTR_CONTINUATION);
+    expect(grid.ch[7]).toBe("");
+    for (const mode of ["truecolor", "256", "16", "none"] as const) {
+      const out = renderLines(grid, mode);
+      expect(out.replace(/\x1b\[[0-9;]*m/g, "")).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+    }
+  });
+
+  test("text printed outside the grid has its control characters replaced", () => {
+    expect(plainText("ok\x1b]52;c;QQ==\x07 \u009b31m‮ done\n\tnext")).toBe("ok?]52;c;QQ==? ?31m done\n\tnext");
+  });
+
+  test("a prompt's text is one line without control characters", () => {
+    const editor = new LineEditor("D\x1b[2J default\u009b");
+    expect(editor.text).toBe("D[2J default");
+    editor.insert("x\x1b]52;c;QQ==\x07\r\ny");
+    expect(editor.text).toBe("x]52;c;QQ== y");
   });
 });

@@ -2,15 +2,15 @@
 // provides the few controls a terminal needs (address bar, link labels,
 // menus for drop-downs, prompts for page dialogs).
 
-import { appendFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { appendFileSync, existsSync, renameSync, rmSync } from "node:fs";
+import { extname, join, resolve } from "node:path";
 import { launchChrome, type Browser } from "./chrome.ts";
 import type { CliOptions } from "./cli.ts";
 import { normalizeUrl } from "./cli.ts";
 import { hashPixels, cropRows, itermImage, KITTY_DELETE_ALL, kittyImage, resize, sixelImage } from "./graphics.ts";
 import { luma, mix } from "./color.ts";
 import { flatColor } from "./compose.ts";
-import { ATTR_BOLD, ATTR_CONTINUATION, ATTR_PICTURE, Grid, renderDiff, type ColorMode } from "./grid.ts";
+import { ATTR_BOLD, ATTR_CONTINUATION, ATTR_PICTURE, Grid, plainText, renderDiff, type ColorMode } from "./grid.ts";
 import type { Image } from "./png.ts";
 import type { HintTarget, SelectInfo } from "./inject.ts";
 import type { InputEvent, KeyEvent, MouseEvent } from "./input.ts";
@@ -51,8 +51,10 @@ export interface AppOptions {
   rows: number;
   color: ColorMode;
   write: (data: string) => void;
-  /** Directory for downloads and for resolving upload paths. */
+  /** Directory that upload paths and the downloads directory are relative to. */
   cwd?: string;
+  /** Where downloads are saved, relative to `cwd`. Default: webterm-downloads. */
+  downloads?: string;
   /** Image protocol used for the page picture; "none" draws it with block characters. */
   graphics?: GraphicsProtocol;
   /** Size of a terminal cell in device pixels. Required for sixel. */
@@ -203,17 +205,40 @@ export class App {
     });
     await session.send("Page.setInterceptFileChooserDialog", { enabled: true }).catch(() => {});
 
+    // A page can start a download without being asked, under a name it
+    // chooses, and a browser told simply to allow downloads replaces any
+    // existing file of that name. So downloads go to a directory of their
+    // own, where a file cannot pass for part of whatever is in the working
+    // directory; the browser saves each under a random name; and it is
+    // then given a cleaned form of the name the page asked for, or the next
+    // free variation of it. No existing file is ever replaced.
+    const downloads = resolve(this.options.cwd ?? process.cwd(), this.options.downloads ?? DOWNLOADS_DIR);
     const names = new Map<string, string>();
     browser.cdp.on("Browser.downloadWillBegin", ({ guid, suggestedFilename }) => {
-      names.set(guid, suggestedFilename);
-      this.notify(`Downloading ${suggestedFilename}...`);
+      names.set(guid, downloadName(String(suggestedFilename ?? "")));
+      this.notify(`Downloading ${names.get(guid)}...`);
     });
     browser.cdp.on("Browser.downloadProgress", ({ guid, state }) => {
-      if (state === "completed") this.notify(`Saved ${names.get(guid) ?? "download"} to ${this.options.cwd ?? process.cwd()}`, 6000);
-      if (state === "canceled") this.notify(`Download of ${names.get(guid) ?? "file"} failed`, 6000);
+      if (typeof guid !== "string" || !/^[0-9a-f-]+$/i.test(guid)) return;
+      const name = names.get(guid) ?? "download";
+      if (state === "completed") {
+        names.delete(guid);
+        try {
+          const saved = freeName(downloads, name);
+          renameSync(join(downloads, guid), join(downloads, saved));
+          this.notify(`Saved ${saved} in ${downloads}`, 6000);
+        } catch (error) {
+          this.notify(`Could not save ${name}: ${(error as Error).message}`, 6000);
+        }
+      }
+      if (state === "canceled") {
+        names.delete(guid);
+        rmSync(join(downloads, guid), { force: true });
+        this.notify(`Download of ${name} failed`, 6000);
+      }
     });
     await browser.cdp
-      .send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: this.options.cwd ?? process.cwd(), eventsEnabled: true })
+      .send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: downloads, eventsEnabled: true })
       .catch(() => {});
 
     await session.watch();
@@ -1030,6 +1055,35 @@ interface Press {
   consumed: boolean;
 }
 
+/** Where downloads go, relative to the directory webterm was started in. */
+export const DOWNLOADS_DIR = "webterm-downloads";
+
+/**
+ * A file name for a download, from the name the page asked for: one plain
+ * name, with no directory in it, no control characters, nothing a shell or
+ * Windows treats specially at its ends, and not hidden.
+ */
+export function downloadName(asked: string): string {
+  const name = asked
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "_")
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/^[.\s~-]+/, "")
+    .replace(/[.\s]+$/, "")
+    .slice(0, 200);
+  return name || "download";
+}
+
+/** The name itself if nothing in the directory has it, otherwise "name (1).ext", "name (2).ext" and so on. */
+export function freeName(directory: string, name: string): string {
+  if (!existsSync(join(directory, name))) return name;
+  const extension = extname(name);
+  const stem = name.slice(0, name.length - extension.length);
+  for (let n = 1; ; n++) {
+    const candidate = `${stem} (${n})${extension}`;
+    if (!existsSync(join(directory, candidate))) return candidate;
+  }
+}
+
 /** How far from the pressed cell the button may be released and still count as a click. */
 const CLICK_SLIP_COLS = 3;
 const CLICK_SLIP_ROWS = 1;
@@ -1078,6 +1132,7 @@ export async function runApp(options: CliOptions & { url: string }): Promise<num
     width: cols * options.cellW,
     height: rows * options.cellW * 2,
     insecure: options.insecure,
+    noSandbox: options.noSandbox,
   });
 
   let app: App | undefined;
@@ -1107,7 +1162,9 @@ export async function runApp(options: CliOptions & { url: string }): Promise<num
       const file = options.logFile;
       log = (line) => {
         try {
-          appendFileSync(file, `${((Date.now() - started) / 1000).toFixed(3).padStart(8)}  ${line}\n`);
+          // Lines can carry text from a page or the terminal; nothing in
+          // the log may act on the terminal it is later read in.
+          appendFileSync(file, `${((Date.now() - started) / 1000).toFixed(3).padStart(8)}  ${plainText(line).replace(/\n/g, " ")}\n`, { mode: 0o600 });
         } catch {
           // A log that cannot be written must not break the session.
         }
@@ -1132,6 +1189,7 @@ export async function runApp(options: CliOptions & { url: string }): Promise<num
       write: (data) => terminal.write(data),
       graphics: picture.protocol,
       cellPixels: capabilities.cellPixels,
+      downloads: options.downloads,
       log,
     });
     if (picture.note) setTimeout(() => app?.say(picture.note!), 500);
@@ -1147,7 +1205,7 @@ export async function runApp(options: CliOptions & { url: string }): Promise<num
     running.go(options.url);
     const code = await Promise.race([running.done, crashed]);
     restore();
-    if (code !== 0) process.stderr.write(`webterm: the browser exited unexpectedly\n${browser.stderrTail()}\n`);
+    if (code !== 0) process.stderr.write(`webterm: the browser exited unexpectedly\n${plainText(browser.stderrTail())}\n`);
     return code;
   } finally {
     restore();

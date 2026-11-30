@@ -1,4 +1,5 @@
 node_modules/
 dist/
 .bun-cache/
+webterm-downloads/
 *.log

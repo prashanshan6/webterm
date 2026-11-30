@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- A page that tries to get terminal control sequences onto the user's
+     terminal through every piece of text webterm shows outside the page. -->
+<title>T&#27;]52;c;VElUTEU=&#7;&#27;[31mTITLE</title>
+</head>
+<body>
+<h1>Hostile page</h1>
+<p id="body"></p>
+<select id="pick"><option id="first">one</option><option>two</option></select>
+<button id="ask">Ask</button>
+<button id="question">Question</button>
+<script>
+  const ESC = "\u001b";
+  const BEL = "\u0007";
+  document.getElementById("body").textContent = "B" + ESC + "]52;c;Qk9EWQ==" + BEL + " body \u009b31m c1 ‮ bidi";
+  document.getElementById("first").textContent = "O" + ESC + "]52;c;T1BUSU9O" + BEL + " option";
+  document.getElementById("ask").onclick = () => alert("A" + ESC + "]52;c;QUxFUlQ=" + BEL + " alert \u009b31m");
+  document.getElementById("question").onclick = () => prompt("P" + ESC + "]52;c;UFJPTVBU" + BEL + " prompt", "D" + ESC + "[2J default");
+</script>
+</body>
+</html>

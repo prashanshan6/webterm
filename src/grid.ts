@@ -22,6 +22,34 @@ export const ATTR_PICTURE = 64;
 
 export type ColorMode = "truecolor" | "256" | "16" | "none";
 
+// Text from a web page must never be able to give the terminal orders. The
+// characters that can: C0 controls (ESC starts every escape sequence, BEL
+// ends some), DEL, and the C1 controls, which some terminals accept as
+// one-character forms of the same sequences. Bidirectional overrides are
+// removed too, since they can make text read as something it is not.
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
+const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+
+/** What a cell may hold: the text given, with anything a terminal would act on taken out. */
+function cellText(ch: string): string {
+  if (ch.length === 1) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x20 && code < 0x7f) return ch;
+  }
+  if (!UNSAFE.test(ch)) return ch;
+  // A control character becomes a space, so the cell stays one cell wide.
+  return ch.replace(DIRECTION_MARKS, "").replace(CONTROLS, " ") || " ";
+}
+
+/**
+ * Text that is safe to print outside the cell grid (a log line, an error
+ * message): control characters are replaced, line breaks and tabs kept.
+ */
+export function plainText(text: string): string {
+  return text.replace(DIRECTION_MARKS, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "?");
+}
+
 /** A box of the page in cells, with the text-order positions of the text inside it (-1 if none). */
 export interface CellBlock {
   col0: number;
@@ -70,7 +98,7 @@ export class Grid {
   set(row: number, col: number, ch: string, fg: number, bg: number, attr = 0): void {
     if (row < 0 || row >= this.rows || col < 0 || col >= this.cols) return;
     const i = row * this.cols + col;
-    this.ch[i] = ch;
+    this.ch[i] = cellText(ch);
     this.fg[i] = fg;
     this.bg[i] = bg;
     this.attr[i] = attr;

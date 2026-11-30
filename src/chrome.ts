@@ -1,7 +1,7 @@
 // Locate and launch a headless Chromium, and connect to it over CDP.
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -135,6 +135,8 @@ export interface LaunchOptions {
   height: number;
   /** Accept self-signed and otherwise invalid TLS certificates. */
   insecure?: boolean;
+  /** Start the browser without its sandbox, as a container usually requires. */
+  noSandbox?: boolean;
   /**
    * Use a WebSocket on a loopback port instead of the debugging pipe. The
    * pipe is the default because any local user can connect to the port.
@@ -156,6 +158,15 @@ export async function launchChrome(options: LaunchOptions): Promise<Browser> {
   const path = findChrome(options.browserPath);
   const profileDir = options.profileDir ?? join(dataDir(), "profile");
   mkdirSync(profileDir, { recursive: true });
+  // The profile holds sign-in cookies. The browser keeps those files to
+  // their owner; this keeps the rest of the directory to them as well.
+  if (!isWindows) {
+    try {
+      chmodSync(profileDir, 0o700);
+    } catch {
+      // Not ours to change (a profile directory someone else created).
+    }
+  }
 
   const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
   const useWebSocket = options.useWebSocket ?? Boolean(process.env.WEBTERM_WEBSOCKET);
@@ -183,7 +194,7 @@ export async function launchChrome(options: LaunchOptions): Promise<Browser> {
   ];
   // Chromium refuses to start its sandbox as root, which is how on-prem
   // shells are commonly used.
-  if (isRoot) args.push("--no-sandbox");
+  if (isRoot || options.noSandbox) args.push("--no-sandbox");
   // Containers are given a /dev/shm of 64 MB by default, which Chromium
   // outgrows on a large page and then crashes; this makes it use /tmp.
   if (process.platform === "linux") args.push("--disable-dev-shm-usage");
@@ -246,6 +257,7 @@ export async function launchChrome(options: LaunchOptions): Promise<Browser> {
     throw new Error(
       `the browser at ${path} did not start` +
         (said ? `:\n${said}` : ` (${(error as Error).message})`) +
+        (/sandbox/i.test(said) ? "\nThe browser's sandbox cannot start here, as in most containers; --no-sandbox runs without it." : "") +
         "\nRun `webterm --doctor` to check what this machine is missing.",
     );
   }

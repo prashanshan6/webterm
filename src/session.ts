@@ -537,7 +537,7 @@ export class Session {
     interrupted.catch(() => {});
     this.cancelFrame = () => cancel(new Error("page navigated during capture"));
     const timer = setTimeout(() => cancel(new Error("capture timed out")), timeoutMs);
-    let captured: [any, any, string];
+    let captured: [any, any, string, string | null];
     try {
       const capture = Promise.all([
         this.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true }),
@@ -547,6 +547,9 @@ export class Session {
           includeDOMRects: true,
         }),
         this.evaluate<string>(FOCUS_EXPRESSION).catch(() => "null"),
+        // The browser reports a changed title late or not at all for pages
+        // that load quickly, so it is read along with every frame.
+        this.evaluate<string>("document.title").catch(() => null),
       ]);
       capture.catch(() => {});
       captured = await Promise.race([capture, interrupted]);
@@ -554,7 +557,11 @@ export class Session {
       clearTimeout(timer);
       this.cancelFrame = null;
     }
-    const [shot, snapshot, focusJson] = captured;
+    const [shot, snapshot, focusJson, title] = captured;
+    if (typeof title === "string" && title !== "" && title !== this.title) {
+      this.title = title;
+      this.events.status?.();
+    }
     const image = decodePng(Buffer.from(shot.data, "base64"));
     const scene = buildScene(snapshot, { width: cols * cellW, height: rows * cellH, cellW, cellH });
     this.scrollX = scene.scrollX;

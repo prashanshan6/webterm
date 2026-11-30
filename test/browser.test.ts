@@ -2,7 +2,7 @@
 // would send, checked against the cells that would be drawn.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ATTR_CONTINUATION } from "../src/grid.ts";
 import { click, drag, startHarness, startServer, wheel, type FixtureServer, type Harness } from "./helpers.ts";
@@ -15,10 +15,11 @@ beforeAll(async () => {
   h = await startHarness();
 }, 60000);
 
+// Removing the browser's profile can take a few seconds on Windows.
 afterAll(async () => {
   await h?.close();
   await server?.close();
-});
+}, 30000);
 
 const CTRL_A = "\x01";
 const CTRL_F = "\x06";
@@ -233,7 +234,8 @@ describe("interaction", () => {
     expect(h.text()).not.toContain("the very bottom");
     for (let i = 0; i < 40 && !h.text().includes("the very bottom"); i++) await h.type(wheel(10, 10, true));
     expect(h.text()).toContain("the very bottom");
-    expect(h.text()).not.toContain("Widgets");
+    // The heading has scrolled away (the status bar still shows the title).
+    expect(h.text().split("\n").slice(0, -1).join("\n")).not.toContain("Widgets");
   });
 
   test("a React form with controlled fields keeps what is entered", async () => {
@@ -289,11 +291,99 @@ describe("interaction", () => {
     await h.until(() => h.text().includes("chosen license.key containing KEY-1234"));
   }, 20000);
 
-  test("downloads are saved to the working directory", async () => {
+  test("a page cannot get control sequences onto the terminal", async () => {
+    // Nothing webterm writes in this test may contain: an OSC 52 clipboard
+    // write (nothing is copied), a BEL (graphics are off), a C1 control, a
+    // direction override, or a sequence the page supplied.
+    const leaks = () => {
+      const out = h.output.join("");
+      h.output.length = 0;
+      return [
+        out.includes("\x1b]52;") ? "clipboard write" : "",
+        out.includes("\x07") ? "BEL" : "",
+        /[\u0080-\u009f]/.test(out) ? "C1 control" : "",
+        /[‪-‮]/.test(out) ? "direction override" : "",
+        out.includes("\x1b[2J default") || out.includes("\x1b[31mTITLE") ? "page sequence" : "",
+      ].filter(Boolean);
+    };
+    const bar = () => h.text().split("\n").at(-1)!;
+    h.output.length = 0;
+    await h.open(`${server.url}/hostile`);
+    // The page's title, text and everything else it controls are on screen.
+    await h.until(() => bar().includes("- T ]52") && h.text().includes("body"));
+    expect(h.text()).toContain("bidi");
+    expect(leaks()).toEqual([]);
+
+    const ask = h.find("Ask");
+    await h.type(click(ask.col + 1, ask.row));
+    await h.until(() => bar().includes("alert"));
+    expect(leaks()).toEqual([]);
+    await h.type(ENTER);
+
+    // The default answer of a prompt is editable text in the status bar.
+    const question = h.find("Question");
+    await h.type(click(question.col + 1, question.row));
+    await h.until(() => bar().includes("prompt") && bar().includes("default"));
+    expect(leaks()).toEqual([]);
+    await h.type(ESC);
+    await h.until(() => !bar().includes("prompt"));
+
+    // A drop-down menu shows option text.
+    const pick = h.find("O]52");
+    await h.type(click(pick.col + 1, pick.row));
+    await h.until(() => h.text().includes("two"));
+    expect(leaks()).toEqual([]);
+    await h.type(ESC);
+
+    // Text pasted into the address prompt comes from the clipboard, which
+    // a page may have filled.
+    await h.type(CTRL_L);
+    await h.until(() => bar().includes("Address:"));
+    await h.type("\x1b[200~pasted\x1b]52;c;UEFTVEU=\x07\u009b31m text\x1b[201~");
+    await h.until(() => bar().includes("pasted"));
+    expect(leaks()).toEqual([]);
+    await h.type(ESC);
+  }, 30000);
+
+  test("a download a page starts by itself cannot land among the user's files", async () => {
+    const downloads = join(h.cwd, "webterm-downloads");
+    // While it arrives, a download is a file with a random name.
+    const saved = () => (existsSync(downloads) ? readdirSync(downloads).filter((name) => !/^[0-9a-f-]{36}(\.crdownload)?$/.test(name)) : []);
+    /** Have a page send itself to a download of the given name, with no click; returns the name it was saved under. */
+    const drop = async (name: string) => {
+      const before = saved();
+      await h.open(`${server.url}/nodes`);
+      await h.session.evaluate(`setTimeout(() => { location.href = "/download-as?name=${name}"; }, 0)`);
+      await h.until(() => saved().length === before.length + 1, 10000);
+      return saved().find((file) => !before.includes(file))!;
+    };
+    const hidden = await drop(".bashrc");
+    const climbing = await drop("..%2F..%2Foutside.txt");
+    const control = await drop("a%1B%5D52%3Bc%3BRE9XTg%3D%3D%07b.txt");
+    expect(hidden).toBe("bashrc");
+    // A file already there is never replaced, whoever put it there.
+    writeFileSync(join(downloads, hidden), "ORIGINAL\n");
+    const again = await drop(".bashrc");
+    expect(again).toBe("bashrc (1)");
+    expect(readFileSync(join(downloads, hidden), "utf8")).toBe("ORIGINAL\n");
+    expect(readFileSync(join(downloads, again), "utf8")).toBe("dropped\n");
+
+    for (const name of [hidden, climbing, control, again]) {
+      expect(name.startsWith(".")).toBe(false); // not a hidden file
+      expect(name).not.toMatch(/[\\/\u0000-\u001f\u007f-\u009f]/); // one plain file name
+    }
+    // Nothing landed outside the downloads directory.
+    const stray = (dir: string) => readdirSync(dir).filter((name) => /bashrc|outside/.test(name));
+    expect(stray(h.cwd)).toEqual([]);
+    expect(stray(join(h.cwd, ".."))).toEqual([]);
+    expect(stray(join(h.cwd, "..", ".."))).toEqual([]);
+  }, 60000);
+
+  test("downloads are saved to a directory of their own", async () => {
     await h.open(`${server.url}/files`);
     const link = h.find("Download config");
     await h.type(click(link.col + 2, link.row));
-    const target = join(h.cwd, "cluster-config.yaml");
+    const target = join(h.cwd, "webterm-downloads", "cluster-config.yaml");
     await h.until(() => existsSync(target), 10000);
     await h.until(() => h.text().includes("Saved cluster-config.yaml"), 10000);
     expect(readFileSync(target, "utf8")).toBe("name: prod-east\n");
