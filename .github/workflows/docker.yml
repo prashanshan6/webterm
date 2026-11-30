@@ -1,0 +1,74 @@
+# Builds the container image and checks that it can draw a page. On a version
+# tag (v1.2.3) the image is also published to the GitHub Container Registry
+# as ghcr.io/<owner>/webterm:1.2.3 and :latest.
+#
+# "Run workflow" on a tag rebuilds and republishes that version, which is how
+# to pick up a newer Chromium without changing the code.
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build
+        run: docker build --tag webterm:ci .
+
+      - name: The image runs as an unprivileged user
+        run: test "$(docker run --rm --entrypoint id webterm:ci -u)" != "0"
+
+      - name: The browser and its libraries are usable
+        run: |
+          docker run --rm webterm:ci --version
+          docker run --rm webterm:ci --doctor
+
+      - name: A page is drawn
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8731 --directory test/fixtures --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+          docker run --rm --network host webterm:ci \
+            --dump --plain --cols 100 --rows 30 http://127.0.0.1:8731/form.html | tee frame.txt
+          grep -q "Cluster settings" frame.txt
+
+      - name: It runs interactively in a terminal
+        run: |
+          set -euo pipefail
+          # A pseudo-terminal stands in for the user's; Ctrl+Q quits after the page is up.
+          (sleep 12; printf '\021') | timeout 90 script -qfec \
+            "docker run --rm -it --network host webterm:ci --cols 100 --rows 30 http://127.0.0.1:8731/form.html" \
+            session.txt >/dev/null || true
+          grep -aq "Cluster settings" session.txt
+
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPOSITORY,,}"
+          version="${TAG#v}"
+          echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          docker tag webterm:ci "$image:$version"
+          docker tag webterm:ci "$image:latest"
+          docker push "$image:$version"
+          docker push "$image:latest"
+          echo "Published $image:$version" >> "$GITHUB_STEP_SUMMARY"

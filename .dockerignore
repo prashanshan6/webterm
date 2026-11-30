@@ -1,0 +1,10 @@
+.git
+.github
+.bun-cache
+node_modules
+dist
+docs
+test
+tools
+webterm-downloads
+*.log

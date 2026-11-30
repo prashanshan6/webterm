@@ -98,10 +98,12 @@ export function runDoctor(browserPath?: string): DoctorReport {
     );
     if (typeof process.getuid === "function" && process.getuid() === 0) {
       lines.push("user            root: the browser's sandbox will be disabled (--no-sandbox)");
+    } else if (process.env.WEBTERM_NO_SANDBOX === "1") {
+      lines.push("sandbox         disabled by WEBTERM_NO_SANDBOX=1");
     }
   }
 
-  const version = spawnSync(path, ["--version"], { encoding: "utf8", env: { ...process.env, ...fontEnvironment() }, timeout: 20000 });
+  const version = spawnSync(path, [...(process.env.WEBTERM_NO_SANDBOX === "1" ? ["--no-sandbox"] : []), "--version"], { encoding: "utf8", env: { ...process.env, ...fontEnvironment() }, timeout: 20000 });
   if (version.status === 0 && version.stdout.trim()) {
     lines.push(`browser version ${version.stdout.trim()}`);
   } else if (process.platform !== "win32" || !existsSync(path)) {

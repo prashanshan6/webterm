@@ -45,6 +45,35 @@ bun src/cli.ts https://example.com
 bun src/cli.ts --dump --plain https://example.com    # print one frame and exit
 ```
 
+## Run it with Docker
+
+The image holds webterm, the browser and the libraries the browser needs
+(linux/amd64).
+
+```
+docker run -it --rm ghcr.io/prashanshan6/webterm https://example.com
+```
+
+- **A service on the Docker host**: add `--network host` (Linux) and use
+  `http://localhost:8080`, or use `http://host.docker.internal:8080` with
+  Docker Desktop.
+- **Keep sign-ins between runs**: `-v webterm-data:/data`. Without it every
+  run starts with a fresh browser profile.
+- **Downloads and uploads**: `-v "$PWD":/work`. Downloads appear in
+  `webterm-downloads` in that directory; upload paths are relative to it.
+  The image runs as user 1000, which must be able to write there.
+- **In Kubernetes**, as a throwaway pod that can reach in-cluster services:
+
+  ```
+  kubectl run webterm -it --rm --restart=Never \
+    --image=ghcr.io/prashanshan6/webterm -- http://my-app.my-namespace.svc
+  ```
+
+The browser runs without its own sandbox inside the container (see
+[Security](#security)); the container is the boundary. Pull the image again
+from time to time: it contains the Chromium that was current when it was
+built.
+
 ## Deploy to a machine without internet access
 
 On a machine with internet access:
