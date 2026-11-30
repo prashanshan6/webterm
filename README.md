@@ -305,3 +305,8 @@ Source layout:
 | `src/select.ts` | Select mode: which cells a drag selects, and their text |
 | `src/terminal.ts`, `src/input.ts`, `src/keys.ts` | Terminal setup, input decoding, key translation |
 | `src/graphics.ts` | Kitty, iTerm2 and Sixel image encoders |
+
+## License
+
+[MIT](LICENSE). The bundle and the container image also contain
+chrome-headless-shell, which is distributed under Chromium's own licences.

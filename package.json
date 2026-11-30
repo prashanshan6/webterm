@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Render any web page in a terminal by driving headless Chromium",
   "type": "module",
+  "license": "MIT",
   "private": true,
   "repository": {
     "type": "git",
