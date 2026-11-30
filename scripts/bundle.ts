@@ -14,6 +14,8 @@ import { readZip } from "../src/install.ts";
 
 const TARGETS: Record<string, { bun: string; chrome: string }> = {
   "linux-x64": { bun: "bun-linux-x64", chrome: "linux64" },
+  "darwin-arm64": { bun: "bun-darwin-arm64", chrome: "mac-arm64" },
+  "darwin-x64": { bun: "bun-darwin-x64", chrome: "mac-x64" },
 };
 
 export interface TarEntry {

@@ -24,14 +24,12 @@ fail() { printf 'webterm install: %s\n' "$*" >&2; exit 1; }
 main() {
   system=$(uname -s)
   machine=$(uname -m)
-  case "$system" in
-    Linux) ;;
-    Darwin) fail "there is no ready-made macOS build yet. To run from source: https://github.com/$REPOSITORY#run-it-from-source" ;;
-    *) fail "unsupported system: $system. On Windows, run this inside WSL." ;;
-  esac
-  case "$machine" in
-    x86_64 | amd64) target="linux-x64" ;;
-    *) fail "unsupported processor: $machine. Only x86-64 has a ready-made build (there is no Linux ARM build of the browser)." ;;
+  case "$system-$machine" in
+    Linux-x86_64 | Linux-amd64) target="linux-x64" ;;
+    Linux-*) fail "unsupported processor: $machine. On Linux only x86-64 has a ready-made build (there is no Linux ARM build of the browser)." ;;
+    Darwin-arm64) target="darwin-arm64" ;;
+    Darwin-x86_64) target="darwin-x64" ;;
+    *) fail "unsupported system: $system on $machine. On Windows, run this inside WSL." ;;
   esac
 
   install_dir=${WEBTERM_INSTALL:-"$HOME/.local/lib/webterm"}
@@ -53,7 +51,7 @@ main() {
     say "Installing from $archive"
   else
     archive="$work/$archive_name"
-    say "Downloading $base/$archive_name (about 170 MB)"
+    say "Downloading $base/$archive_name (100 to 200 MB)"
     fetch "$base/$archive_name" "$archive" || fail "the download failed. Check the connection, or that this version exists."
     if fetch "$base/$archive_name.sha256" "$work/sha256" 2>/dev/null; then
       expected=$(cut -d ' ' -f 1 < "$work/sha256")

@@ -1,6 +1,6 @@
 {
   "name": "webterm",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Render any web page in a terminal by driving headless Chromium",
   "type": "module",
   "license": "MIT",

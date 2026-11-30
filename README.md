@@ -21,13 +21,13 @@ everywhere else (cmd, macOS Terminal); see [Sharper images](#sharper-images).
 
 ## Install
 
-On Linux (x86-64), including WSL:
+On Linux (x86-64, including WSL) and macOS (Apple Silicon or Intel):
 
 ```
 curl -fsSL https://raw.githubusercontent.com/prashanshan6/webterm/main/install.sh | sh
 ```
 
-This downloads the latest release (about 170 MB: webterm and the browser it
+This downloads the latest release (100 to 200 MB: webterm and the browser it
 drives), checks it against its checksum, and installs it for your user in
 `~/.local/lib/webterm`, with the `webterm` command in `~/.local/bin`. Root is
 not needed. It finishes by checking that the browser can run here and, if
@@ -42,8 +42,12 @@ shared libraries are missing, prints the command that installs them.
 
 Other ways to run it: [Docker](#run-it-with-docker), a
 [machine without internet access](#deploy-to-a-machine-without-internet-access),
-or [from source](#run-it-from-source). There is no ready-made macOS or ARM
-build yet.
+or [from source](#run-it-from-source). There is no ready-made build for
+Linux on ARM (no browser build exists for it) or for Windows outside WSL.
+
+On macOS, the default Terminal shows images as coloured blocks; use iTerm2
+or another terminal with an image protocol for sharp ones (see
+[Sharper images](#sharper-images)).
 
 ## How it works
 

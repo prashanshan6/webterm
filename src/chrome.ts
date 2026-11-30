@@ -1,7 +1,7 @@
 // Locate and launch a headless Chromium, and connect to it over CDP.
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -18,6 +18,18 @@ export function dataDir(): string {
   if (isWindows) return join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "webterm");
   if (isMac) return join(homedir(), "Library", "Application Support", "webterm");
   return join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "webterm");
+}
+
+/**
+ * Where this program really is. It is usually started through a link in a
+ * directory on the PATH, and the browser sits beside the program itself.
+ */
+function ownPath(): string {
+  try {
+    return realpathSync(process.execPath);
+  } catch {
+    return process.execPath;
+  }
 }
 
 function headlessShellIn(dir: string): string | undefined {
@@ -55,7 +67,7 @@ export function findChrome(explicit?: string): string {
     return fromUser;
   }
 
-  const bundled = headlessShellIn(dirname(process.execPath)) ?? headlessShellIn(join(dataDir(), "browser"));
+  const bundled = headlessShellIn(dirname(ownPath())) ?? headlessShellIn(join(dataDir(), "browser"));
   if (bundled) return bundled;
 
   for (const name of [

@@ -1,7 +1,8 @@
-# Builds the container image and the Linux bundle, and checks that each can
-# draw a page. On a version tag (v1.2.3) it also publishes them: the image to
-# the GitHub Container Registry as ghcr.io/<owner>/webterm:1.2.3 and :latest,
-# and the bundle to the GitHub release for the tag, where install.sh gets it.
+# Builds the container image and the Linux and macOS bundles, and checks that
+# each can draw a page. On a version tag (v1.2.3) it also publishes them: the
+# image to the GitHub Container Registry as ghcr.io/<owner>/webterm:1.2.3 and
+# :latest, and the bundles to the GitHub release for the tag, where
+# install.sh gets them.
 #
 # "Run workflow" on a tag rebuilds and republishes that version, which is how
 # to pick up a newer Chromium without changing the code.
@@ -112,3 +113,69 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 ||
             gh release create "$TAG" --verify-tag --title "webterm ${TAG#v}" --generate-notes
           gh release upload "$TAG" webterm-linux-x64.tar.gz webterm-linux-x64.tar.gz.sha256 --clobber
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest # Apple Silicon
+            target: darwin-arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write # to attach the bundle to a release
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Bun
+        run: |
+          set -euo pipefail
+          curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+
+      - name: Build the bundle
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$([ "$TARGET" = darwin-arm64 ] && echo arm64 || echo x86_64)"
+          bun scripts/bundle.ts "$TARGET"
+          cp "dist/webterm-$TARGET.tar.gz" .
+          shasum -a 256 "webterm-$TARGET.tar.gz" > "webterm-$TARGET.tar.gz.sha256"
+          cat "webterm-$TARGET.tar.gz.sha256"
+
+      - name: The install script installs a working webterm
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+          WEBTERM_ARCHIVE="$PWD/webterm-$TARGET.tar.gz" sh install.sh
+          "$HOME/.local/bin/webterm" --version
+          python3 -m http.server 8731 --directory test/fixtures --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+          "$HOME/.local/bin/webterm" \
+            --dump --plain --cols 100 --rows 30 http://127.0.0.1:8731/form.html | tee installed.txt
+          grep -q "Cluster settings" installed.txt
+
+      - name: It runs interactively in a terminal
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"
+          python3 -m http.server 8732 --directory test/fixtures --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+          python3 test/pty-smoke.py Cluster "$HOME/.local/bin/webterm" http://127.0.0.1:8732/form.html
+
+      - name: Attach the bundle to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --title "webterm ${TAG#v}" --generate-notes ||
+            gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" "webterm-$TARGET.tar.gz" "webterm-$TARGET.tar.gz.sha256" --clobber

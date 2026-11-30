@@ -8,7 +8,7 @@ import { launchChrome } from "./chrome.ts";
 import { plainText, renderLines, type ColorMode } from "./grid.ts";
 import { Session } from "./session.ts";
 
-const VERSION = "0.1.1";
+const VERSION = "0.1.2";
 
 const HELP = `webterm ${VERSION} - render web pages in a terminal
 
