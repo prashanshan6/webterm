@@ -5,7 +5,8 @@ page in character cells, so a browser-only admin console can be used over SSH
 on a machine where you only have a shell.
 
 ```
-webterm http://localhost:8080
+curl -fsSL https://raw.githubusercontent.com/prashanshan6/webterm/main/install.sh | sh
+webterm https://grafana.example.internal
 ```
 
 [![webterm in Windows Terminal: a Google search, Wikipedia, and copying text in Select mode](docs/demo.gif)](docs/demo.mp4)
@@ -17,6 +18,32 @@ Page text is drawn as real terminal characters, so it is as sharp as anything
 else in your terminal. Backgrounds, images and icons are shown at full
 resolution in terminals with an image protocol, and with block characters
 everywhere else (cmd, macOS Terminal); see [Sharper images](#sharper-images).
+
+## Install
+
+On Linux (x86-64), including WSL:
+
+```
+curl -fsSL https://raw.githubusercontent.com/prashanshan6/webterm/main/install.sh | sh
+```
+
+This downloads the latest release (about 170 MB: webterm and the browser it
+drives), checks it against its checksum, and installs it for your user in
+`~/.local/lib/webterm`, with the `webterm` command in `~/.local/bin`. Root is
+not needed. It finishes by checking that the browser can run here and, if
+shared libraries are missing, prints the command that installs them.
+
+- **Update**: run the same command again.
+- **A particular version**: `curl ... | WEBTERM_VERSION=0.1.1 sh`.
+- **Remove**: `rm -rf ~/.local/lib/webterm ~/.local/bin/webterm`, and
+  `~/.local/share/webterm` for the saved browser profile.
+- **Prefer to read a script before running it?** It is
+  [install.sh](install.sh), about a hundred lines.
+
+Other ways to run it: [Docker](#run-it-with-docker), a
+[machine without internet access](#deploy-to-a-machine-without-internet-access),
+or [from source](#run-it-from-source). There is no ready-made macOS or ARM
+build yet.
 
 ## How it works
 
@@ -76,13 +103,15 @@ built.
 
 ## Deploy to a machine without internet access
 
-On a machine with internet access:
+On a machine with internet access, download `webterm-linux-x64.tar.gz` from
+the [latest release](https://github.com/prashanshan6/webterm/releases/latest),
+or build it yourself:
 
 ```
 bun run bundle
 ```
 
-This writes `dist/webterm-linux-x64.tar.gz` (about 150 MB): the webterm
+Either way you have `webterm-linux-x64.tar.gz` (about 170 MB): the webterm
 executable plus `chrome-headless-shell`. Node and Bun are not required on the
 target. Copy the archive over, then:
 

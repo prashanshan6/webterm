@@ -1,0 +1,4 @@
+# Scripts and the Dockerfile are read by programs that need Unix line endings.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf

@@ -46,7 +46,8 @@ WORKDIR /work
 
 LABEL org.opencontainers.image.title="webterm" \
       org.opencontainers.image.description="Use web pages from a terminal" \
-      org.opencontainers.image.source="https://github.com/prashanshan6/webterm" \n      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.source="https://github.com/prashanshan6/webterm" \
+      org.opencontainers.image.licenses="MIT"
 
 ENTRYPOINT ["webterm"]
 CMD ["--help"]

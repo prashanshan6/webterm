@@ -1,10 +1,11 @@
-# Builds the container image and checks that it can draw a page. On a version
-# tag (v1.2.3) the image is also published to the GitHub Container Registry
-# as ghcr.io/<owner>/webterm:1.2.3 and :latest.
+# Builds the container image and the Linux bundle, and checks that each can
+# draw a page. On a version tag (v1.2.3) it also publishes them: the image to
+# the GitHub Container Registry as ghcr.io/<owner>/webterm:1.2.3 and :latest,
+# and the bundle to the GitHub release for the tag, where install.sh gets it.
 #
 # "Run workflow" on a tag rebuilds and republishes that version, which is how
 # to pick up a newer Chromium without changing the code.
-name: Docker image
+name: Build and release
 
 on:
   push:
@@ -21,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
-      packages: write
+      contents: write # to attach the bundle to a release
+      packages: write # to publish the image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -60,7 +61,30 @@ jobs:
             exit 1
           fi
 
-      - name: Publish
+      - name: Take the Linux bundle out of the build
+        run: |
+          set -euo pipefail
+          # The same executable and browser that are in the image.
+          docker build --target build --tag webterm:build .
+          container=$(docker create webterm:build)
+          docker cp "$container:/src/dist/webterm-linux-x64.tar.gz" .
+          docker rm "$container" >/dev/null
+          sha256sum webterm-linux-x64.tar.gz > webterm-linux-x64.tar.gz.sha256
+          cat webterm-linux-x64.tar.gz.sha256
+
+      - name: The install script installs a working webterm
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+          WEBTERM_ARCHIVE="$PWD/webterm-linux-x64.tar.gz" sh install.sh
+          "$HOME/.local/bin/webterm" --version
+          # The runner does not let an unprivileged browser start its sandbox.
+          WEBTERM_NO_SANDBOX=1 "$HOME/.local/bin/webterm" \
+            --dump --plain --cols 100 --rows 30 http://127.0.0.1:8731/form.html | tee installed.txt
+          grep -q "Cluster settings" installed.txt
+
+      - name: Publish the image
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -77,3 +101,14 @@ jobs:
           docker push "$image:$version"
           docker push "$image:latest"
           echo "Published $image:$version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach the bundle to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --title "webterm ${TAG#v}" --generate-notes
+          gh release upload "$TAG" webterm-linux-x64.tar.gz webterm-linux-x64.tar.gz.sha256 --clobber
